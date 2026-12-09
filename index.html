@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESPP Stock Calculator v1.2</title>
+<title>ESPP Stock Calculator v1.3</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --mut:#667085; --line:#e3e6ea;
@@ -67,6 +67,24 @@ table.s th{position:static;background:#3b4048}
 table.s tr.hl td{background:var(--green)} table.s tr.bl td{background:var(--blue)} table.s tr.gr td{background:#eef3ff}
 .top6 table{min-width:0}
 .top6 th{position:static}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:18px;overflow:auto;z-index:50}
+.modal.on{display:flex}
+.mbox{background:#fff;border-radius:12px;max-width:560px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.mbox h3{margin:0 0 4px;font-size:17px}
+.up{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+@media(max-width:520px){.up{grid-template-columns:1fr}}
+.upbtn{display:block;text-align:center;border:2px dashed #b8c2d0;border-radius:10px;padding:14px 8px;cursor:pointer;font-weight:500}
+.upbtn.y{background:var(--yellow);border-color:var(--yellow-b)} .upbtn.b{background:var(--blue);border-color:var(--blue-b)}
+.upbtn small{display:block;font-weight:400;color:#555;margin-top:2px}
+.upbtn.done{border-style:solid}
+.upbtn input{display:none}
+.mst{font-size:12px;color:var(--mut);min-height:18px;margin-bottom:8px}
+.mst.bad{color:var(--neg)}
+.mf{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.mf label{font-size:12px;color:var(--mut);display:block;margin-bottom:2px}
+.mf .y input{background:var(--yellow);border-color:var(--yellow-b)} .mf .b input{background:var(--blue);border-color:var(--blue-b)}
+.mact{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
 </style>
@@ -114,6 +132,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
       <div class="rowbtns">
         <button id="addM">+ Add month</button>
         <button id="addD">+ Add dividend</button>
+        <button id="upM" class="primary">⬆ Upload new month data</button>
         <button id="exp">Export backup</button>
         <button id="imp">Import backup</button>
         <button id="reset">Reset to workbook data</button>
@@ -140,12 +159,31 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
       <div class="note">Same equations as the workbook's “Stocks Calculation summary” tab.</div>
     </div>
   </div>
-  <footer>Created by Loay Mohamed · <span id="ver" title="Changelog"></span></footer>
+  <div class="modal" id="modal"><div class="mbox">
+  <h3>Upload new month data</h3>
+  <div class="note" style="margin:0">Upload the payslip and the share-account screenshot. They are read on your device only — nothing is sent anywhere. Check every number before adding.</div>
+  <div class="up">
+    <label class="upbtn b" id="lbPay">📄 Payslip<small>screenshot or PDF</small><input type="file" id="fPay" accept="image/*,application/pdf"></label>
+    <label class="upbtn y" id="lbShr">📈 Share account<small>screenshot</small><input type="file" id="fShr" accept="image/*"></label>
+  </div>
+  <div class="mst" id="mst"></div>
+  <div class="mf">
+    <div><label>Month</label><input type="text" id="mMonth"></div>
+    <div class="y"><label>Shares (Allocated)</label><input type="text" id="mB" inputmode="decimal"></div>
+    <div class="b"><label>ESPP deduction (EGP) – Base+Variable</label><input type="text" id="mC"></div>
+    <div class="y"><label>ESPP deduction (USD) – Contribution</label><input type="text" id="mD" inputmode="decimal"></div>
+    <div class="b"><label>ESPP price discount taxable – Espp Gain</label><input type="text" id="mF" inputmode="decimal"></div>
+    <div class="y"><label>Actual deducted share price – Purchase price</label><input type="text" id="mI" inputmode="decimal"></div>
+  </div>
+  <div class="mact"><button id="mCancel">Cancel</button><button class="primary" id="mAdd">Add to table</button></div>
+</div></div>
+<footer>Created by Loay Mohamed · <span id="ver" title="Changelog"></span></footer>
 </div>
 
 <script>
-const VERSION = '1.2', VERSION_DATE = '9 Dec 2026';
-const CHANGELOG = ['1.2 – Add month fills in the next month name automatically; version shown in footer',
+const VERSION = '1.3', VERSION_DATE = '9 Dec 2026';
+const CHANGELOG = ['1.3 – Upload new month data: read payslip + share-account screenshots, review, add',
+  '1.2 – Add month fills in the next month name automatically; version shown in footer',
   '1.1 – More FMV fallback sources + optional Finnhub API key',
   '1.0 – First release: Deduction & rates tab, auto-generated Stock Calculation Summary'];
 const SEED = [{"m": "December 24", "div": false, "b": "15.807", "c": "149387.73", "d": "2952.66", "f": "13362.45", "i": "186.79"}, {"m": "Dividends", "div": true, "b": "0.218", "c": "", "d": "", "f": "", "i": ""}, {"m": "January 25", "div": false, "b": "1.063", "c": "11901.76", "d": "235.93", "f": "2153.63", "i": "216.39"}, {"m": "Dividends", "div": true, "b": "0.293", "c": "", "d": "", "f": "", "i": ""}, {"m": "February 25", "div": false, "b": "1.11", "c": "11901.76", "d": "235.62", "f": "26198.22", "i": "212.23"}, {"m": "March 25", "div": false, "b": "2.11", "c": "22388.84", "d": "442.42", "f": "2052.8", "i": "209.69"}, {"m": "April 25", "div": false, "b": "1.002", "c": "10352", "d": "203.06", "f": "2100.85", "i": "202.65"}, {"m": "May 25", "div": false, "b": "1.912", "c": "21103.2", "d": "420.22", "f": "3944.11", "i": "219.82"}, {"m": "Dividends", "div": true, "b": "0.3", "c": "", "d": "", "f": "", "i": ""}, {"m": "June 25", "div": false, "b": "1.24647", "c": "11184.98+4286.81", "d": "309.81", "f": "1778.97", "i": "248.55"}, {"m": "July 25", "div": false, "b": "1.78804", "c": "19469.1", "d": "395.24", "f": "3659.21", "i": "217.69"}, {"m": "August 25", "div": false, "b": "1.26731", "c": "12723.9", "d": "262.41", "f": "", "i": "207.06"}, {"m": "Dividends", "div": true, "b": "0.35368", "c": "", "d": "", "f": "", "i": ""}, {"m": "September 25", "div": false, "b": "1.17214", "c": "13611", "d": "282.34", "f": "2654.28", "i": "240.78"}, {"m": "October 25", "div": false, "b": "1.10438", "c": "13730.2", "d": "288.73", "f": "", "i": "261.44"}, {"m": "November 25", "div": false, "b": "1.17574", "c": "14609.3", "d": "306.21", "f": "7777.06", "i": "260.44"}, {"m": "Dividends", "div": true, "b": "0.30599", "c": "", "d": "", "f": "", "i": ""}, {"m": "December 25", "div": false, "b": "1.39694", "c": "11184.98+5665.87", "d": "354.88", "f": "2421.03", "i": "254.05"}, {"m": "January 26", "div": false, "b": "1.15309", "c": "14104.7", "d": "297.33", "f": "", "i": ""}, {"m": "Febraury 26", "div": false, "b": "2.06953", "c": "11184.98+7981.68", "d": "404.8", "f": "2936.65", "i": "195.6"}, {"m": "Dividends", "div": true, "b": "0.28191", "c": "", "d": "", "f": "", "i": ""}, {"m": "March 26", "div": false, "b": "1.44422", "c": "11184.98+4380.69", "d": "297.77", "f": "", "i": "206.18"}, {"m": "April 26", "div": false, "b": "1.28696", "c": "11184.98+1700", "d": "248.68", "f": "9517.45", "i": ""}, {"m": "May 26", "div": false, "b": "1.31332", "c": "11184.98+3126.26", "d": "270.48", "f": "2347.16", "i": "205.95"}, {"m": "Dividends", "div": true, "b": "0.28872", "c": "", "d": "", "f": "", "i": ""}, {"m": "June 26", "div": false, "b": "1.49706", "c": "11184.98+5389.83", "d": "331.66", "f": "2471.24", "i": "221.54"}, {"m": "July 26", "div": false, "b": "1.87213", "c": "14540.48+2842.72", "d": "343.49", "f": "", "i": "180.27"}, {"m": "August 26", "div": false, "b": "1.84848", "c": "14540.48+4035.22", "d": "369.66", "f": "5924.73", "i": "199.98"}, {"m": "Dividends", "div": true, "b": "0.26361", "c": "", "d": "", "f": "", "i": ""}, {"m": "Sep 26", "div": false, "b": "3.72644", "c": "14540.48+24342.18", "d": "744.99", "f": "", "i": "199.92"}, {"m": "October 26", "div": false, "b": "1.71355", "c": "14540.48+4392.82", "d": "361.44", "f": "", "i": "210.93"}, {"m": "November 26", "div": false, "b": "1.55656", "c": "16646.3", "d": "309.29", "f": "3452.78", "i": "198.7"}];
@@ -412,6 +450,79 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   if (t.dataset.t==='sum') renderSummary();
 });
 $('#refresh').onclick = refreshRates;
+
+
+/* ---------- upload new month data (OCR runs in the browser) ---------- */
+function parseMonth(label){
+  const m=String(label||'').trim().match(/^([A-Za-z]{3})[A-Za-z]*\.?\s*'?(\d{2}|\d{4})$/); if(!m) return null;
+  const mi=MONTHS.findIndex(n=>n.slice(0,3).toLowerCase()===m[1].toLowerCase()); if(mi<0) return null;
+  let y=+m[2]; if(y<100) y+=2000; return {mi,y,key:y*12+mi};
+}
+function monthLabel(name,year){ const mi=MONTHS.findIndex(n=>n.slice(0,3).toLowerCase()===String(name).slice(0,3).toLowerCase()); return mi<0?'':MONTHS[mi]+' '+String(year).slice(2); }
+function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Could not load '+src)); document.head.appendChild(s); }); }
+async function ocrImage(file,say){
+  if(!window.Tesseract){ say('Loading text reader…'); await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'); }
+  const r = await Tesseract.recognize(file,'eng',{logger:m=>{ if(m.status) say('Reading… '+m.status+(m.progress?' '+Math.round(m.progress*100)+'%':'')); }});
+  return r.data.text;
+}
+async function pdfText(file,say){
+  if(!window.pdfjsLib){ say('Loading PDF reader…'); await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise; let out='';
+  for(let i=1;i<=pdf.numPages;i++){ const tc=await (await pdf.getPage(i)).getTextContent(); out+=tc.items.map(x=>x.str).join(' ')+'\n'; }
+  return out;
+}
+const grab=(t,re)=>{ const m=t.match(re); return m?m[1].replace(/,/g,''):null; };
+function parsePayslip(t){
+  const o={}; const mm=t.match(/PAYSLIP\s+FOR\s+([A-Za-z]+)\s+(\d{4})/i); if(mm) o.m=monthLabel(mm[1],mm[2]);
+  const base=grab(t,/ESPP\s*Base\s*[:\-]?\s*([\d,]+\.\d{2})/i), vr=grab(t,/ESPP[\s_]*Variable\s*[:\-]?\s*([\d,]+\.\d{2})/i);
+  if(base||vr) o.c=[base,vr].filter(Boolean).join('+');
+  const gain=grab(t,/Espp\s*Gain(?!\s*Offset)\s*[:\-]?\s*([\d,]+\.\d{2})/i); if(gain) o.f=gain;
+  return o;
+}
+function parseShare(t){
+  const o={}; const cur='[\\$S§]?\\s*';
+  o.b=grab(t,/Allocated\s*:?\s*([\d]+(?:\.\d+)?)/i);
+  o.d=grab(t,new RegExp('Your\\s+contribution\\s*'+cur+'([\\d,]+\\.\\d{2})','i'));
+  o.i=grab(t,new RegExp('Purchase\\s+price\\s*'+cur+'([\\d,]+\\.\\d{2})','i'));
+  const dm=t.match(/Contribution\s+date\s*([A-Za-z]{3,9})\.?\s+\d{1,2},?\s*(\d{4})/i); if(dm) o.m=monthLabel(dm[1],dm[2]);
+  Object.keys(o).forEach(k=>{ if(o[k]===null) delete o[k]; }); return o;
+}
+const MF={m:'#mMonth',b:'#mB',c:'#mC',d:'#mD',f:'#mF',i:'#mI'};
+function mSay(s,bad){ $('#mst').textContent=s; $('#mst').className='mst'+(bad?' bad':''); }
+function mFill(o){ Object.keys(o).forEach(k=>{ if(MF[k] && o[k]!=='') $(MF[k]).value=o[k]; }); }
+function openModal(){ Object.values(MF).forEach(s=>$(s).value=''); $('#mMonth').value=nextMonthName(); mSay(''); ['lbPay','lbShr'].forEach(i=>$('#'+i).classList.remove('done')); $('#modal').classList.add('on'); }
+async function handleUpload(file,kind){
+  if(!file) return;
+  try{
+    mSay('Reading '+file.name+'…');
+    const text = /pdf$/i.test(file.type)||/\.pdf$/i.test(file.name) ? await pdfText(file,mSay) : await ocrImage(file,mSay);
+    const o = kind==='pay' ? parsePayslip(text) : parseShare(text);
+    const need = kind==='pay' ? ['m','c','f'] : ['b','d','i'];
+    const miss = need.filter(k=>o[k]===undefined);
+    if (kind==='pay' && o.f===undefined) miss.splice(miss.indexOf('f'),1);      // months with no ESPP gain are fine
+    mFill(o); $(kind==='pay'?'#lbPay':'#lbShr').classList.add('done');
+    mSay(miss.length ? 'Read what I could — please fill the empty fields by hand.' : 'Done — check the numbers below.', miss.length>0);
+    if (kind==='pay' && o.f===undefined) { $('#mF').value=''; }
+  }catch(e){ mSay('Could not read that file ('+(e.message||e)+'). Fill the fields by hand, or try a clearer screenshot.',true); }
+}
+$('#upM').onclick=openModal;
+$('#mCancel').onclick=()=>$('#modal').classList.remove('on');
+$('#fPay').onchange=e=>{ handleUpload(e.target.files[0],'pay'); e.target.value=''; };
+$('#fShr').onchange=e=>{ handleUpload(e.target.files[0],'shr'); e.target.value=''; };
+$('#mAdd').onclick=()=>{
+  const row={m:$('#mMonth').value.trim(),div:false,b:$('#mB').value.trim(),c:$('#mC').value.trim(),d:$('#mD').value.trim(),f:$('#mF').value.trim(),i:$('#mI').value.trim()};
+  if(!row.m||!row.b){ mSay('Month and shares are required.',true); return; }
+  const pm=parseMonth(row.m);
+  const ex = pm ? st.rows.findIndex(r=>!r.div && (parseMonth(r.m)||{}).key===pm.key) : -1;
+  if(ex>=0){
+    if(!confirm('"'+st.rows[ex].m+'" already exists. Replace its values?')) return;
+    st.rows[ex]=Object.assign({},st.rows[ex],row,{m:st.rows[ex].m}); delete st.rows[ex].j;
+  } else {
+    let at=-1; if(pm) at=st.rows.findIndex(r=>!r.div && parseMonth(r.m) && parseMonth(r.m).key>pm.key);
+    if(at<0) st.rows.push(row); else st.rows.splice(at,0,row);
+  }
+  save(); renderAll(); $('#modal').classList.remove('on');
+};
 
 $('#ver').textContent = 'Version ' + VERSION + ' · ' + VERSION_DATE; $('#ver').title = CHANGELOG.join('\n');
 syncTop(); renderAll();
