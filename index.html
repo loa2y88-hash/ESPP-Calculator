@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESPP Stock Calculator v1.5</title>
+<title>ESPP Stock Calculator v1.6</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --mut:#667085; --line:#e3e6ea;
@@ -12,7 +12,7 @@
   --neg:#c62828; --pos:#1b7f3b;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{overscroll-behavior-y:contain;margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 header{background:var(--head);color:#fff;padding:14px 18px}
 header h1{margin:0;font-size:18px;font-weight:600;letter-spacing:.2px}
 header small{color:#b8bec9}
@@ -86,6 +86,8 @@ table.s tr.hl td{background:var(--green)} table.s tr.bl td{background:var(--blue
 .mf label{font-size:12px;color:var(--mut);display:block;margin-bottom:2px}
 .mf .y input{background:var(--yellow);border-color:var(--yellow-b)} .mf .b input{background:var(--blue);border-color:var(--blue-b)}
 .mact{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#ptr{position:fixed;top:0;left:50%;transform:translate(-50%,-60px);background:#2b2f36;color:#fff;padding:8px 16px;border-radius:0 0 14px 14px;font-size:13px;z-index:60;transition:transform .15s;pointer-events:none}
+#ptr.on{transform:translate(-50%,0)}
 footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
 </style>
@@ -181,8 +183,9 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
 </div>
 
 <script>
-const VERSION = '1.5', VERSION_DATE = '9 Dec 2026';
-const CHANGELOG = ['1.5 – Summary headline: net selling EGP/USD, earning EGP and USD with percentages',
+const VERSION = '1.6', VERSION_DATE = '9 Dec 2026';
+const CHANGELOG = ['1.6 – Pull down from the top of the page to refresh FMV and exchange rate',
+  '1.5 – Summary headline: net selling EGP/USD, earning EGP and USD with percentages',
   '1.4 – One button: select payslip + share screenshot together; files are recognised automatically',
   '1.3 – Upload new month data: read payslip + share-account screenshots, review, add',
   '1.2 – Add month fills in the next month name automatically; version shown in footer',
@@ -541,6 +544,24 @@ $('#mAdd').onclick=()=>{
   }
   save(); renderAll(); $('#modal').classList.remove('on');
 };
+
+
+/* ---------- pull down to refresh ---------- */
+(function(){
+  const ind=document.createElement('div'); ind.id='ptr'; document.body.appendChild(ind);
+  let sy=null, dy=0; const LIMIT=90;
+  const hide=()=>ind.classList.remove('on');
+  document.addEventListener('touchstart',e=>{ sy=(window.scrollY<=0 && !$('#modal').classList.contains('on') && e.touches.length===1)?e.touches[0].clientY:null; dy=0; },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(sy===null) return; dy=e.touches[0].clientY-sy;
+    if(dy>20 && window.scrollY<=0){ ind.textContent=dy>=LIMIT?'↻ Release to refresh':'↓ Pull to refresh'; ind.classList.add('on'); } else hide();
+  },{passive:true});
+  document.addEventListener('touchend',()=>{
+    if(sy!==null && dy>=LIMIT && window.scrollY<=0){ ind.textContent='Refreshing…'; ind.classList.add('on'); Promise.resolve(refreshRates()).finally(()=>setTimeout(hide,400)); }
+    else hide();
+    sy=null; dy=0;
+  });
+})();
 
 $('#ver').textContent = 'Version ' + VERSION + ' · ' + VERSION_DATE; $('#ver').title = CHANGELOG.join('\n');
 syncTop(); renderAll();
