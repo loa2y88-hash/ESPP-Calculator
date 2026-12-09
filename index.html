@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESPP Stock Calculator v1.6</title>
+<title>ESPP Stock Calculator v1.9</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --mut:#667085; --line:#e3e6ea;
@@ -114,6 +114,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
   <div class="tabs">
     <div class="tab on" data-t="ded">Deduction &amp; rates</div>
     <div class="tab" data-t="sum">Stock Calculation Summary</div>
+    <div class="tab" data-t="sav">Savings</div>
   </div>
   <div class="tabbody">
 
@@ -161,6 +162,23 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
       <div class="scroll" style="margin-top:14px"><table class="s" id="misc"></table></div>
       <div class="note">Same equations as the workbook's “Stocks Calculation summary” tab.</div>
     </div>
+
+    <div id="sav" style="display:none">
+      <div class="legend"><span><i class="sw y"></i> Yellow — type your quantity (sums allowed, e.g. 970+1000-1400)</span><span>Grey cells are calculated. ESPP comes from the Stock Calculation Summary.</span></div>
+      <div class="rates" style="margin-bottom:12px">
+        <div><label>USD (linked to top rate)</label><input type="text" id="svUsd" disabled></div>
+        <div><label>Euro rate (EGP)</label><input type="text" inputmode="decimal" data-r="eur"></div>
+        <div><label>SAR rate (EGP)</label><input type="text" inputmode="decimal" data-r="sar"></div>
+        <div><label>AED rate (EGP)</label><input type="text" inputmode="decimal" data-r="aed"></div>
+        <div><label>Gold coin rate (EGP)</label><input type="text" inputmode="decimal" data-r="gold"></div>
+      </div>
+      <div class="scroll"><table class="s" id="svT" style="min-width:560px"></table></div>
+      <div class="two" style="margin-top:14px">
+        <div class="scroll"><table class="s" id="svG"></table></div>
+        <div class="panel" style="margin:0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center"><div id="svPie"></div><div id="svLeg"></div></div>
+      </div>
+      <div class="note">Quantities are saved only in this browser — they are not part of the page file. Euro / SAR / AED rates are fetched as market mid-rates; overwrite them with your bank rate if you prefer.</div>
+    </div>
   </div>
   <div class="modal" id="modal"><div class="mbox">
   <h3>Upload new month data</h3>
@@ -183,8 +201,11 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
 </div>
 
 <script>
-const VERSION = '1.6', VERSION_DATE = '9 Dec 2026';
-const CHANGELOG = ['1.6 – Pull down from the top of the page to refresh FMV and exchange rate',
+const VERSION = '1.9', VERSION_DATE = '9 Dec 2026';
+const CHANGELOG = ['1.9 – Savings tab: table by item, totals, and pie by saving type',
+  '1.8 – Number of stocks and FMV combined in one card',
+  '1.7 – Summary cards: number of stocks and current FMV',
+  '1.6 – Pull down from the top of the page to refresh FMV and exchange rate',
   '1.5 – Summary headline: net selling EGP/USD, earning EGP and USD with percentages',
   '1.4 – One button: select payslip + share screenshot together; files are recognised automatically',
   '1.3 – Upload new month data: read payslip + share-account screenshots, review, add',
@@ -300,6 +321,9 @@ function renderSummary(){
   const { S } = calc();
   const sg = v => v>=0?'pos':'neg';
   $('#cards').innerHTML = `
+    <div class="card"><div class="k">Number of stocks</div>
+      <div class="v">${fmt(S.shares,5)}</div>
+      <div class="v2">${fmt(S.FMV)} <span class="u">USD · current FMV</span></div></div>
     <div class="card"><div class="k">Net selling</div>
       <div class="v">${fmt(S.netEGP)} <span class="u">EGP</span></div>
       <div class="v2">${fmt(S.netUSD)} <span class="u">USD</span></div></div>
@@ -336,6 +360,7 @@ function renderSummary(){
     line('', 'Tax to deduction', pct(S.taxToDed), '=B9 / B8')+
     line('', 'Average actual purchase price', fmt(S.avgBuy), '=SUMPRODUCT(I,B) / SUM(B)')+
     line('', 'Average actual share price EGP', fmt(S.avgEGPsh), '=B8 / A5')+`</tbody>`;
+  updateSavings();
 }
 
 /* ---------- FMV & FX auto fetch ---------- */
@@ -391,7 +416,8 @@ async function refreshRates(){
   const btn = $('#refresh'); btn.disabled = true; btn.textContent = 'Fetching…';
   $('#fmvSrc').className='src'; $('#fxSrc').className='src';
   $('#fmvSrc').textContent='Fetching…'; $('#fxSrc').textContent='Fetching…';
-  const [f, x] = await Promise.all([fetchFMV(), fetchFX()]);
+  const [f, x, cr] = await Promise.all([fetchFMV(), fetchFX(), fetchCross()]);
+  if (cr){ svInit(); ['eur','sar','aed'].forEach(k=>st.sv.r[k]=cr[k].toFixed(2)); }
   if (f){ st.fmv = f.v.toFixed(2); st.fmvSrc = `${f.name} · ${stamp()}`; $('#fmvSrc').className='src ok'; }
   else { st.fmvSrc = 'Auto-fetch failed — using last value, type it manually if needed'; $('#fmvSrc').className='src bad'; }
   if (x){
@@ -408,7 +434,7 @@ function syncTop(){
 }
 
 /* ---------- wiring ---------- */
-function renderAll(){ renderTable(); renderSummary(); }
+function renderAll(){ renderTable(); renderSummary(); renderSavTable(); }
 ['sym','fmv','fx','fee','taxp','margin','fkey'].forEach(id=>{
   $('#'+id).addEventListener('input', e=>{
     st[id] = e.target.value;
@@ -456,7 +482,9 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
   $('#ded').style.display = t.dataset.t==='ded'?'':'none';
   $('#sum').style.display = t.dataset.t==='sum'?'':'none';
+  $('#sav').style.display = t.dataset.t==='sav'?'':'none';
   if (t.dataset.t==='sum') renderSummary();
+  if (t.dataset.t==='sav') renderSavTable();
 });
 $('#refresh').onclick = refreshRates;
 
@@ -545,6 +573,71 @@ $('#mAdd').onclick=()=>{
   save(); renderAll(); $('#modal').classList.remove('on');
 };
 
+
+
+/* ---------- Savings tab ---------- */
+const SV_ITEMS=[
+ {k:'usd',n:'USD in hand',cur:'USD',g:'Foreign Currency'},
+ {k:'eur',n:'Euro in hand',cur:'EUR',g:'Foreign Currency'},
+ {k:'sar',n:'SAR in hand',cur:'SAR',g:'Foreign Currency'},
+ {k:'usb',n:'US bank',cur:'USD',g:'Foreign Currency'},
+ {k:'gold',n:'Gold (coins)',cur:'GOLD',g:'Gold'},
+ {k:'gold2',n:'Gold (other)',cur:'GOLD',g:'Gold'},
+ {k:'espp',n:'ESPP (USD)',cur:'USD',g:'ESPP (USD)',auto:true},
+ {k:'eq',n:'Equity',cur:'USD',g:'Equity stocks (USD)'},
+ {k:'sc',n:'Smart Crowd (AED)',cur:'AED',g:'Real Estate'},
+ {k:'nawy',n:'Nawy shares',cur:'EGP',g:'Real Estate'}];
+const SV_GROUPS=['Foreign Currency','Gold','ESPP (USD)','Equity stocks (USD)','Real Estate'];
+const SV_COL=['#0f62fe','#e0a800','#1b7f3b','#8a3ffc','#d12771'];
+function svInit(){ st.sv=st.sv||{}; st.sv.r=Object.assign({eur:'59.63',sar:'14.52',aed:'14.88',gold:'47400'},st.sv.r||{}); st.sv.q=st.sv.q||{}; st.sv.n=st.sv.n||{}; }
+function svRate(cur){ const r=st.sv.r; return cur==='USD'?z(num(st.fx)):cur==='EUR'?z(num(r.eur)):cur==='SAR'?z(num(r.sar)):cur==='AED'?z(num(r.aed)):cur==='GOLD'?z(num(r.gold)):1; }
+function renderSavTable(){
+  svInit();
+  $('#svT').innerHTML='<thead><tr><th>Item</th><th style="text-align:right">Quantity</th><th style="text-align:right">Rate to EGP</th><th style="text-align:right">EGP</th><th>Saving type</th></tr></thead><tbody>'+
+  SV_ITEMS.map(it=>`<tr><td><input type="text" data-n="${it.k}" value="${esc(st.sv.n[it.k]||it.n)}" style="min-width:130px;text-align:left"></td>`+
+   (it.auto?`<td class="n" id="q_${it.k}"></td>`:`<td class="n"><input type="text" inputmode="decimal" data-q="${it.k}" value="${esc(st.sv.q[it.k]||'')}" style="text-align:right;background:var(--yellow);border-color:var(--yellow-b)"></td>`)+
+   `<td class="n" id="r_${it.k}"></td><td class="n" id="e_${it.k}"></td><td class="f" style="font-family:inherit">${it.g}</td></tr>`).join('')+
+  '<tr class="bl"><td colspan="3"><b>Total EGP</b></td><td class="n" id="svTotE"></td><td></td></tr><tr class="bl"><td colspan="3"><b>Total USD</b></td><td class="n" id="svTotU"></td><td></td></tr></tbody>';
+  document.querySelectorAll('#sav [data-r]').forEach(el=>el.value=st.sv.r[el.dataset.r]);
+  updateSavings();
+}
+function updateSavings(){
+  if(!$('#svT') || !$('#svT').rows.length) return;
+  svInit(); $('#svUsd').value=st.fx;
+  const { S } = calc(); const grp={}; SV_GROUPS.forEach(g=>grp[g]=0); let total=0;
+  SV_ITEMS.forEach(it=>{
+    const q = it.auto ? S.netUSD : z(num(st.sv.q[it.k])); const r=svRate(it.cur); const e=q*r;
+    if(it.auto) $('#q_'+it.k).textContent=fmt(q);
+    $('#r_'+it.k).textContent=fmt(r,2); $('#e_'+it.k).textContent=fmt(e); grp[it.g]+=e; total+=e;
+  });
+  $('#svTotE').textContent=fmt(total); $('#svTotU').textContent=fmt(svRate('USD')?total/svRate('USD'):0);
+  $('#svG').innerHTML='<thead><tr><th>Saving type</th><th style="text-align:right">EGP</th><th style="text-align:right">%</th></tr></thead><tbody>'+
+    SV_GROUPS.map((g,i)=>`<tr><td><i class="sw" style="background:${SV_COL[i]}"></i> ${g}</td><td class="n">${fmt(grp[g])}</td><td class="n">${total?pct(grp[g]/total):'—'}</td></tr>`).join('')+
+    `<tr class="bl"><td><b>Total</b></td><td class="n">${fmt(total)}</td><td class="n">${total?'100.00%':'—'}</td></tr></tbody>`;
+  const vals=SV_GROUPS.map(g=>Math.max(0,grp[g])), sum=vals.reduce((a,b)=>a+b,0);
+  if(sum<=0){ $('#svPie').innerHTML='<div class="note">Enter quantities to see the pie.</div>'; $('#svLeg').innerHTML=''; return; }
+  const cx=110,cy=110,R=100; let a=-Math.PI/2, paths='';
+  const nz=vals.filter(v=>v>0).length;
+  vals.forEach((v,i)=>{ if(v<=0) return;
+    if(nz===1){ paths+=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="${SV_COL[i]}"/>`; return; }
+    const f=v/sum, a2=a+f*2*Math.PI, x1=cx+R*Math.cos(a), y1=cy+R*Math.sin(a), x2=cx+R*Math.cos(a2), y2=cy+R*Math.sin(a2);
+    paths+=`<path d="M${cx} ${cy} L${x1.toFixed(2)} ${y1.toFixed(2)} A${R} ${R} 0 ${f>.5?1:0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${SV_COL[i]}" stroke="#fff" stroke-width="2"/>`;
+    if(f>=.06){ const am=(a+a2)/2; paths+=`<text x="${(cx+R*.62*Math.cos(am)).toFixed(1)}" y="${(cy+R*.62*Math.sin(am)+4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#fff">${(f*100).toFixed(1)}%</text>`; }
+    a=a2; });
+  $('#svPie').innerHTML=`<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Savings by type">${paths}</svg>`;
+  $('#svLeg').innerHTML=SV_GROUPS.map((g,i)=>vals[i]>0?`<div style="margin:4px 0"><i class="sw" style="background:${SV_COL[i]}"></i> ${g}<br><small style="color:var(--mut)">${fmt(grp[g])} EGP</small></div>`:'').join('');
+}
+$('#sav').addEventListener('input',e=>{
+  const el=e.target; svInit();
+  if(el.dataset.q) st.sv.q[el.dataset.q]=el.value; else if(el.dataset.r) st.sv.r[el.dataset.r]=el.value; else if(el.dataset.n) st.sv.n[el.dataset.n]=el.value; else return;
+  save(); updateSavings();
+});
+async function fetchCross(){
+  const pick=(r)=>({eur:r.EGP/r.EUR,sar:r.EGP/r.SAR,aed:r.EGP/r.AED});
+  const srcs=[async()=>pick((await getJSON('https://open.er-api.com/v6/latest/USD')).rates), async()=>{ const u=(await getJSON('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json')).usd; return pick({EGP:u.egp,EUR:u.eur,SAR:u.sar,AED:u.aed}); }];
+  for(const s of srcs){ try{ const o=await s(); if(isFinite(o.eur)&&isFinite(o.sar)&&isFinite(o.aed)) return o; }catch(e){} }
+  return null;
+}
 
 /* ---------- pull down to refresh ---------- */
 (function(){
