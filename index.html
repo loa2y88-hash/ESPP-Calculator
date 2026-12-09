@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESPP Stock Calculator</title>
+<title>ESPP Stock Calculator v1.2</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --mut:#667085; --line:#e3e6ea;
@@ -140,10 +140,14 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
       <div class="note">Same equations as the workbook's “Stocks Calculation summary” tab.</div>
     </div>
   </div>
-  <footer>Created by Loay Mohamed</footer>
+  <footer>Created by Loay Mohamed · <span id="ver" title="Changelog"></span></footer>
 </div>
 
 <script>
+const VERSION = '1.2', VERSION_DATE = '9 Dec 2026';
+const CHANGELOG = ['1.2 – Add month fills in the next month name automatically; version shown in footer',
+  '1.1 – More FMV fallback sources + optional Finnhub API key',
+  '1.0 – First release: Deduction & rates tab, auto-generated Stock Calculation Summary'];
 const SEED = [{"m": "December 24", "div": false, "b": "15.807", "c": "149387.73", "d": "2952.66", "f": "13362.45", "i": "186.79"}, {"m": "Dividends", "div": true, "b": "0.218", "c": "", "d": "", "f": "", "i": ""}, {"m": "January 25", "div": false, "b": "1.063", "c": "11901.76", "d": "235.93", "f": "2153.63", "i": "216.39"}, {"m": "Dividends", "div": true, "b": "0.293", "c": "", "d": "", "f": "", "i": ""}, {"m": "February 25", "div": false, "b": "1.11", "c": "11901.76", "d": "235.62", "f": "26198.22", "i": "212.23"}, {"m": "March 25", "div": false, "b": "2.11", "c": "22388.84", "d": "442.42", "f": "2052.8", "i": "209.69"}, {"m": "April 25", "div": false, "b": "1.002", "c": "10352", "d": "203.06", "f": "2100.85", "i": "202.65"}, {"m": "May 25", "div": false, "b": "1.912", "c": "21103.2", "d": "420.22", "f": "3944.11", "i": "219.82"}, {"m": "Dividends", "div": true, "b": "0.3", "c": "", "d": "", "f": "", "i": ""}, {"m": "June 25", "div": false, "b": "1.24647", "c": "11184.98+4286.81", "d": "309.81", "f": "1778.97", "i": "248.55"}, {"m": "July 25", "div": false, "b": "1.78804", "c": "19469.1", "d": "395.24", "f": "3659.21", "i": "217.69"}, {"m": "August 25", "div": false, "b": "1.26731", "c": "12723.9", "d": "262.41", "f": "", "i": "207.06"}, {"m": "Dividends", "div": true, "b": "0.35368", "c": "", "d": "", "f": "", "i": ""}, {"m": "September 25", "div": false, "b": "1.17214", "c": "13611", "d": "282.34", "f": "2654.28", "i": "240.78"}, {"m": "October 25", "div": false, "b": "1.10438", "c": "13730.2", "d": "288.73", "f": "", "i": "261.44"}, {"m": "November 25", "div": false, "b": "1.17574", "c": "14609.3", "d": "306.21", "f": "7777.06", "i": "260.44"}, {"m": "Dividends", "div": true, "b": "0.30599", "c": "", "d": "", "f": "", "i": ""}, {"m": "December 25", "div": false, "b": "1.39694", "c": "11184.98+5665.87", "d": "354.88", "f": "2421.03", "i": "254.05"}, {"m": "January 26", "div": false, "b": "1.15309", "c": "14104.7", "d": "297.33", "f": "", "i": ""}, {"m": "Febraury 26", "div": false, "b": "2.06953", "c": "11184.98+7981.68", "d": "404.8", "f": "2936.65", "i": "195.6"}, {"m": "Dividends", "div": true, "b": "0.28191", "c": "", "d": "", "f": "", "i": ""}, {"m": "March 26", "div": false, "b": "1.44422", "c": "11184.98+4380.69", "d": "297.77", "f": "", "i": "206.18"}, {"m": "April 26", "div": false, "b": "1.28696", "c": "11184.98+1700", "d": "248.68", "f": "9517.45", "i": ""}, {"m": "May 26", "div": false, "b": "1.31332", "c": "11184.98+3126.26", "d": "270.48", "f": "2347.16", "i": "205.95"}, {"m": "Dividends", "div": true, "b": "0.28872", "c": "", "d": "", "f": "", "i": ""}, {"m": "June 26", "div": false, "b": "1.49706", "c": "11184.98+5389.83", "d": "331.66", "f": "2471.24", "i": "221.54"}, {"m": "July 26", "div": false, "b": "1.87213", "c": "14540.48+2842.72", "d": "343.49", "f": "", "i": "180.27"}, {"m": "August 26", "div": false, "b": "1.84848", "c": "14540.48+4035.22", "d": "369.66", "f": "5924.73", "i": "199.98"}, {"m": "Dividends", "div": true, "b": "0.26361", "c": "", "d": "", "f": "", "i": ""}, {"m": "Sep 26", "div": false, "b": "3.72644", "c": "14540.48+24342.18", "d": "744.99", "f": "", "i": "199.92"}, {"m": "October 26", "div": false, "b": "1.71355", "c": "14540.48+4392.82", "d": "361.44", "f": "", "i": "210.93"}, {"m": "November 26", "div": false, "b": "1.55656", "c": "16646.3", "d": "309.29", "f": "3452.78", "i": "198.7"}];
 const KEY = 'espp_calc_v1';
 const $ = s => document.querySelector(s);
@@ -409,6 +413,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
 });
 $('#refresh').onclick = refreshRates;
 
+$('#ver').textContent = 'Version ' + VERSION + ' · ' + VERSION_DATE; $('#ver').title = CHANGELOG.join('\n');
 syncTop(); renderAll();
 refreshRates();      // auto-fetch FMV & exchange rate every time the page opens
 </script>
