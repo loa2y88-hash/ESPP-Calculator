@@ -82,6 +82,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
       <div><label>Stock symbol</label><input type="text" id="sym" value="IBM"></div>
       <div><label>Current FMV (USD)</label><input type="text" id="fmv" inputmode="decimal"><div class="src" id="fmvSrc"></div></div>
       <div><label>USD market selling rate (EGP)</label><input type="text" id="fx" inputmode="decimal"><div class="src" id="fxSrc"></div></div>
+      <div><label>Finnhub API key (optional, free)</label><input type="text" id="fkey" placeholder="paste key for reliable FMV"><div class="src"><a href="https://finnhub.io/register" target="_blank" rel="noopener">Get a free key</a></div></div>
       <div><label>Bank margin added to fetched rate (EGP)</label><input type="text" id="margin" inputmode="decimal" value="0"></div>
       <div><label>Wire transfer fee (USD)</label><input type="text" id="fee" inputmode="decimal" value="55"></div>
       <div><label>Discount tax %</label><input type="text" id="taxp" inputmode="decimal" value="27"></div>
@@ -303,17 +304,29 @@ async function firstOk(tasks){            // tasks: [[name, async fn]]
 }
 async function fetchFMV(){
   const sym = (st.sym||'IBM').trim().toUpperCase();
-  const y = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=1d`;
-  const yp = j => j.chart.result[0].meta.regularMarketPrice;
+  const key = (st.fkey||'').trim();
+  const y1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=1d`;
+  const y2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=1d`;
   const stq = `https://stooq.com/q/l/?s=${sym.toLowerCase()}.us&f=sd2t2c&h&e=csv`;
-  const stp = t => parseFloat(t.trim().split('\n')[1].split(',').pop());
-  return firstOk([
-    ['Yahoo Finance',            async()=>yp(await getJSON(y))],
-    ['Yahoo Finance (proxy)',    async()=>yp(await getJSON('https://corsproxy.io/?url='+encodeURIComponent(y)))],
-    ['Yahoo Finance (proxy 2)',  async()=>yp(await getJSON('https://api.allorigins.win/raw?url='+encodeURIComponent(y)))],
-    ['Stooq (proxy)',            async()=>stp(await getText('https://corsproxy.io/?url='+encodeURIComponent(stq)))],
-    ['Stooq (proxy 2)',          async()=>stp(await getText('https://api.allorigins.win/raw?url='+encodeURIComponent(stq)))],
-  ]);
+  const yre = /"regularMarketPrice"\s*:\s*([0-9.]+)/;
+  const sre = new RegExp(sym+'\\.US\\s*,[^,]*,[^,]*,\\s*([0-9.]+)','i');
+  const viaYahoo = async u => parseFloat((await getText(u)).match(yre)[1]);
+  const viaStooq = async u => parseFloat((await getText(u)).match(sre)[1]);
+  const enc = encodeURIComponent;
+  const tasks = [];
+  if (key) tasks.push(['Finnhub', async()=>(await getJSON(`https://finnhub.io/api/v1/quote?symbol=${enc(sym)}&token=${enc(key)}`)).c]);
+  tasks.push(
+    ['Yahoo Finance',           ()=>viaYahoo(y1)],
+    ['Yahoo Finance (q2)',      ()=>viaYahoo(y2)],
+    ['Yahoo (jina proxy)',      ()=>viaYahoo('https://r.jina.ai/'+y1)],
+    ['Stooq (jina proxy)',      ()=>viaStooq('https://r.jina.ai/'+stq)],
+    ['Yahoo (codetabs proxy)',  ()=>viaYahoo('https://api.codetabs.com/v1/proxy?quest='+enc(y1))],
+    ['Yahoo (allorigins)',      ()=>viaYahoo('https://api.allorigins.win/raw?url='+enc(y1))],
+    ['Yahoo (corsproxy)',       ()=>viaYahoo('https://corsproxy.io/?url='+enc(y1))],
+    ['Stooq (codetabs proxy)',  ()=>viaStooq('https://api.codetabs.com/v1/proxy?quest='+enc(stq))],
+    ['Stooq (allorigins)',      ()=>viaStooq('https://api.allorigins.win/raw?url='+enc(stq))]
+  );
+  return firstOk(tasks);
 }
 async function fetchFX(){
   return firstOk([
@@ -339,13 +352,13 @@ async function refreshRates(){
   btn.disabled = false; btn.textContent = '↻ Fetch FMV & rate';
 }
 function syncTop(){
-  $('#sym').value = st.sym; $('#fmv').value = st.fmv; $('#fx').value = st.fx; $('#fee').value = st.fee; $('#taxp').value = st.taxp; $('#margin').value = st.margin;
+  $('#sym').value = st.sym; $('#fmv').value = st.fmv; $('#fx').value = st.fx; $('#fee').value = st.fee; $('#taxp').value = st.taxp; $('#margin').value = st.margin; $('#fkey').value = st.fkey||'';
   $('#fmvSrc').textContent = st.fmvSrc||''; $('#fxSrc').textContent = st.fxSrc||'';
 }
 
 /* ---------- wiring ---------- */
 function renderAll(){ renderTable(); renderSummary(); }
-['sym','fmv','fx','fee','taxp','margin'].forEach(id=>{
+['sym','fmv','fx','fee','taxp','margin','fkey'].forEach(id=>{
   $('#'+id).addEventListener('input', e=>{
     st[id] = e.target.value;
     if (id==='fmv') { st.fmvSrc='Manual'; $('#fmvSrc').textContent='Manual'; $('#fmvSrc').className='src'; }
@@ -363,7 +376,17 @@ $('#tb').addEventListener('click', e=>{
   if (!confirm('Delete this row?')) return;
   st.rows.splice(+b.dataset.del,1); save(); renderAll();
 });
-$('#addM').onclick = ()=>{ st.rows.push({m:'',div:false,b:'',c:'',d:'',f:'',i:''}); save(); renderAll(); const t=document.querySelectorAll('#tb tr:last-child input')[0]; t&&t.focus(); };
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function nextMonthName(){
+  for (let k=st.rows.length-1;k>=0;k--){
+    const r=st.rows[k]; if(r.div) continue;
+    const m=String(r.m||'').trim().match(/^([A-Za-z]{3})[A-Za-z]*\.?\s*'?(\d{2}|\d{4})$/);
+    const mi=m?MONTHS.findIndex(n=>n.slice(0,3).toLowerCase()===m[1].toLowerCase()):-1;
+    if(mi>=0){ let y=+m[2]; if(y<100) y+=2000; const d=new Date(y,mi+1,1); return MONTHS[d.getMonth()]+' '+String(d.getFullYear()).slice(2); }
+  }
+  const d=new Date(); return MONTHS[d.getMonth()]+' '+String(d.getFullYear()).slice(2);
+}
+$('#addM').onclick = ()=>{ st.rows.push({m:nextMonthName(),div:false,b:'',c:'',d:'',f:'',i:''}); save(); renderAll(); const t=document.querySelectorAll('#tb tr:last-child input')[1]; t&&t.focus(); };
 $('#addD').onclick = ()=>{ st.rows.push({m:'Dividends',div:true,b:'',c:'',d:'',f:'',i:''}); save(); renderAll(); };
 $('#reset').onclick = ()=>{ if(confirm('Replace all rows with the data from the workbook?')){ st.rows = SEED.map(r=>({...r})); save(); renderAll(); } };
 $('#exp').onclick = ()=>{
