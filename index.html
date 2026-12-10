@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="My Savings">
 <meta name="theme-color" content="#1f2430">
-<title>My Savings v2.4</title>
+<title>My Savings v2.5</title>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--ink:#1b1f24;--mut:#667085;--line:#e3e6ea;--yellow:#fff3b0;--yellow-b:#e6cf5a;--blue:#cfe3ff;--blue-b:#8fb8f0;--green:#d9f0d6;--green-b:#86c47d;--head:#1f2430;--accent:#0f62fe;--neg:#c62828;--pos:#1b7f3b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -169,19 +169,20 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:6px 0 10px}
     <div><label>Wire transfer fee (USD)</label><input type="text" id="fee" inputmode="decimal"></div>
     <div><label>Discount tax %</label><input type="text" id="taxp" inputmode="decimal"></div>
   </div>
-  <h4>Google Drive backup</h4>
-  <div class="rg"><div style="grid-column:1/-1"><label>Google OAuth Client ID</label><input type="text" id="gcid" placeholder="xxxxxxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="primary" id="drvConn">Connect &amp; back up</button><button id="drvSync">Sync now</button><button id="drvRest">Restore from Drive</button><button id="drvOff">Disconnect</button></div>
-  <div class="src" id="drvSt" style="margin-top:8px"></div>
-  <details style="margin-top:8px;font-size:13px;color:#444"><summary style="cursor:pointer">How to get a Client ID (one time, free)</summary>
+  <h4>GitHub backup</h4>
+  <div class="rg">
+    <div style="grid-column:1/-1"><label>Private repo (owner/name)</label><input type="text" id="ghrepo" placeholder="loa2y88-hash/my-savings-data" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+    <div style="grid-column:1/-1"><label>Access token</label><input type="text" id="ghtok" placeholder="github_pat_..." autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="primary" id="ghConn">Connect &amp; back up</button><button id="ghSync">Sync now</button><button id="ghRest">Restore</button><button id="ghOff">Disconnect</button></div>
+  <div class="src" id="ghSt" style="margin-top:8px"></div>
+  <details style="margin-top:8px;font-size:13px;color:#444"><summary style="cursor:pointer">One-time setup (free)</summary>
   <ol style="padding-left:18px;margin:8px 0">
-  <li>Open console.cloud.google.com → create a project.</li>
-  <li>APIs &amp; Services → Library → enable <b>Google Drive API</b>.</li>
-  <li>OAuth consent screen → External → add yourself as a Test user.</li>
-  <li>Credentials → Create credentials → OAuth client ID → <b>Web application</b>.</li>
-  <li>Authorized JavaScript origins: <code>https://loa2y88-hash.github.io</code></li>
-  <li>Copy the Client ID, paste it above, tap Connect.</li></ol>
-  Backup goes to a hidden app folder in your Drive (only this page can see it). Saved automatically after every change while the page is open.</details>
+  <li>GitHub → New repository → name it <b>my-savings-data</b> → <b>Private</b> → tick "Add a README".</li>
+  <li>GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.</li>
+  <li>Repository access: <b>Only select repositories</b> → my-savings-data. Permissions → Contents: <b>Read and write</b>.</li>
+  <li>Copy the token, paste it above with the repo name, tap Connect.</li></ol>
+  Saved automatically after every change as a commit in file <code>savings-backup.json</code>. The token stays on this phone only.</details>
   <h4>Data</h4>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="exp">Export backup</button><button id="imp">Import backup</button><button id="reset">Reset months to workbook data</button></div>
   <input type="file" id="file" accept="application/json" style="display:none">
@@ -216,8 +217,9 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:6px 0 10px}
 </div></div>
 
 <script>
-const VERSION = '2.4', VERSION_DATE = '9 Dec 2026';
-const CHANGELOG = ['2.4 – Automatic Google Drive backup (Settings)',
+const VERSION = '2.5', VERSION_DATE = '9 Dec 2026';
+const CHANGELOG = ['2.5 – Automatic GitHub backup (replaces Google Drive)',
+  '2.4 – Automatic Google Drive backup (Settings)',
   '2.3 – Pie-chart home-screen icon',
   '2.2 – Home-screen name "My Savings"',
   '2.1 – Home-screen icon and name (ESPP)',
@@ -730,49 +732,43 @@ function applyGold(){ svInit(); const b=st.sv.basis||'shop'; const v=b==='sell'?
 function goldSrcText(){ if(st.sv.gOk===false) return 'Gold: auto-fetch failed — using last value'; if(st.sv.gman) return 'Gold: manual'; const bs=st.sv.basis||'shop'; return 'Gold: '+((bs==='shop'&&!st.sv.gp)?'BTC homepage gold pound — sells (shop 8gm price not found)':GBASIS[bs])+(st.sv.gvia?' · via '+st.sv.gvia:'')+(st.sv.gstamp?' · '+st.sv.gstamp:''); }
 $('#svBasis').addEventListener('change',e=>{ svInit(); st.sv.basis=e.target.value; st.sv.gman=false; applyGold(); st.sv.gsrc=goldSrcText(); save(); renderSavTable(); });
 
-/* ---------- Google Drive backup (appDataFolder) ---------- */
-const DK='espp_drive_v1', DNAME='espp-savings-backup.json';
-let dv=(()=>{ try{ return JSON.parse(localStorage.getItem(DK))||{}; }catch(e){ return {}; } })();
-let gTok=null, gExp=0, gClient=null, dTimer=null, dBusy=false;
-const dSave=()=>{ try{ localStorage.setItem(DK,JSON.stringify(dv)); }catch(e){} };
-function dSay(m,bad){ const e=$('#drvSt'); if(e){ e.textContent=m; e.className='src '+(bad?'bad':(m.startsWith('✓')?'ok':'')); } }
-function gLoad(){ return new Promise((res,rej)=>{ if(window.google&&google.accounts&&google.accounts.oauth2) return res(); const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.onload=()=>res(); s.onerror=()=>rej(new Error('Could not load Google sign-in (offline?)')); document.head.appendChild(s); }); }
-async function gToken(interactive){
-  if(gTok && Date.now()<gExp-60000) return gTok;
-  if(!dv.cid) throw new Error('Enter a Client ID first');
-  await gLoad();
-  return new Promise((res,rej)=>{
-    const c=google.accounts.oauth2.initTokenClient({client_id:dv.cid,scope:'https://www.googleapis.com/auth/drive.appdata',
-      callback:r=>{ if(r.error) return rej(new Error(r.error_description||r.error)); gTok=r.access_token; gExp=Date.now()+(r.expires_in||3600)*1000; res(gTok); },
-      error_callback:e=>rej(new Error(e&&e.type==='popup_closed'?'Sign-in cancelled':(e&&e.message)||'Sign-in failed'))});
-    c.requestAccessToken({prompt:interactive?'consent':''});
-  });
+/* ---------- GitHub backup (private repo) ---------- */
+const GK='espp_github_v1', GFILE='savings-backup.json';
+let gh=(()=>{ try{ return JSON.parse(localStorage.getItem(GK))||{}; }catch(e){ return {}; } })();
+let gTimer=null, gBusy=false;
+const gSave=()=>{ try{ localStorage.setItem(GK,JSON.stringify(gh)); }catch(e){} };
+function gSay(m,bad){ const e=$('#ghSt'); if(e){ e.textContent=m; e.className='src '+(bad?'bad':(m.startsWith('✓')?'ok':'')); } }
+const b64e=s=>btoa(unescape(encodeURIComponent(s))), b64d=s=>decodeURIComponent(escape(atob(s.replace(/\s/g,''))));
+async function gApi(method,body){
+  if(!gh.repo||!gh.tok) throw new Error('Enter repo and token');
+  const r=await fetch('https://api.github.com/repos/'+gh.repo+'/contents/'+GFILE,{method,headers:{Authorization:'Bearer '+gh.tok,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  if(r.status===404&&method==='GET') return null;
+  if(r.status===401) throw new Error('Token rejected');
+  if(r.status===403||r.status===404) throw new Error('No access — check repo name and token permission (Contents: read & write)');
+  if(r.status===409||r.status===422) throw new Error('Conflict — tap Sync now');
+  if(!r.ok) throw new Error('GitHub error '+r.status);
+  return r.json();
 }
-async function gApi(url,opt,interactive){ const tk=await gToken(interactive); const r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+tk},(opt&&opt.headers)||{})})); if(r.status===401){ gTok=null; throw new Error('Session expired — tap Sync now'); } if(!r.ok) throw new Error('Drive error '+r.status); return r; }
-async function dFind(inter){ const r=await gApi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,modifiedTime)&q='+encodeURIComponent("name='"+DNAME+"'"),{},inter); const j=await r.json(); return (j.files||[])[0]||null; }
-async function dUpload(inter){
-  const body=JSON.stringify(st); let id=dv.fid; if(!id){ const f=await dFind(inter); id=f&&f.id; }
-  if(id){ await gApi('https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body},inter); }
-  else { const b='x'+Date.now(); const mp='--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify({name:DNAME,parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+body+'\r\n--'+b+'--';
-    const r=await gApi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:mp},inter); id=(await r.json()).id; }
-  dv.fid=id; dv.last=new Date().toISOString(); dSave();
-  dSay('✓ Backed up to Drive · '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
+async function gUpload(){
+  const cur=await gApi('GET'); const body={message:'backup '+new Date().toISOString(),content:b64e(JSON.stringify(st,null,1))}; if(cur&&cur.sha) body.sha=cur.sha;
+  await gApi('PUT',body); gh.last=new Date().toISOString(); gSave();
+  gSay('✓ Backed up to GitHub · '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
 }
-async function dRestore(inter){
-  const f=await dFind(inter); if(!f){ dSay('No backup found in Drive yet',true); return false; } dv.fid=f.id; dSave();
-  const r=await gApi('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{},inter); const j=await r.json(); if(!Array.isArray(j.rows)) throw new Error('Backup file is not valid');
-  st=Object.assign(st,j); if(window.driveQueue){ const q=window.driveQueue; window.driveQueue=null; save(); window.driveQueue=q; } else save(); syncTop(); renderAll(); dSay('✓ Restored from Drive ('+new Date(f.modifiedTime).toLocaleString('en-GB')+')'); return true;
+async function gRestore(){
+  const cur=await gApi('GET'); if(!cur){ gSay('No backup found in the repo yet',true); return false; }
+  const j=JSON.parse(b64d(cur.content)); if(!Array.isArray(j.rows)) throw new Error('Backup file is not valid');
+  st=Object.assign(st,j); const q=window.driveQueue; window.driveQueue=null; save(); window.driveQueue=q; syncTop(); renderAll(); gSay('✓ Restored from GitHub'); return true;
 }
-window.driveQueue=function(){ if(!dv.on) return; clearTimeout(dTimer); dSay('Changes pending…'); dTimer=setTimeout(async()=>{ if(dBusy) return; dBusy=true; try{ await dUpload(false); }catch(e){ dSay('Not backed up: '+e.message+' — tap Sync now',true); } dBusy=false; },4000); };
-$('#gcid').value=dv.cid||'';
-dSay(dv.on?(dv.last?'Connected · last backup '+new Date(dv.last).toLocaleString('en-GB'):'Connected'):'Not connected');
-$('#drvConn').onclick=async()=>{ const c=$('#gcid').value.trim(); if(!c){ dSay('Paste your Client ID first',true); return; } dv.cid=c; dSave(); gTok=null;
-  try{ dSay('Opening Google sign-in…'); const f=await dFind(true); dv.on=true; dSave();
-    if(f && confirm('A backup already exists in your Drive ('+new Date(f.modifiedTime).toLocaleString('en-GB')+').\n\nOK = restore it onto this phone\nCancel = replace it with this phone\'s data')){ await dRestore(true); } else { await dUpload(true); } }
-  catch(e){ dSay('Failed: '+e.message,true); } };
-$('#drvSync').onclick=async()=>{ if(!dv.cid){ dSay('Connect first',true); return; } try{ dSay('Backing up…'); await dUpload(true); dv.on=true; dSave(); }catch(e){ dSay('Failed: '+e.message,true); } };
-$('#drvRest').onclick=async()=>{ if(!dv.cid){ dSay('Connect first',true); return; } if(!confirm('Replace data on this phone with the Drive backup?')) return; try{ dSay('Restoring…'); await dRestore(true); }catch(e){ dSay('Failed: '+e.message,true); } };
-$('#drvOff').onclick=()=>{ dv.on=false; dSave(); gTok=null; dSay('Disconnected (backup file stays in your Drive)'); };
+window.driveQueue=function(){ if(!gh.on) return; clearTimeout(gTimer); gSay('Changes pending…'); gTimer=setTimeout(async()=>{ if(gBusy) return; gBusy=true; try{ await gUpload(); }catch(e){ gSay('Not backed up: '+e.message,true); } gBusy=false; },4000); };
+$('#ghrepo').value=gh.repo||''; $('#ghtok').value=gh.tok||'';
+gSay(gh.on?(gh.last?'Connected · last backup '+new Date(gh.last).toLocaleString('en-GB'):'Connected'):'Not connected');
+$('#ghConn').onclick=async()=>{ gh.repo=$('#ghrepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,''); gh.tok=$('#ghtok').value.trim(); if(!gh.repo||!gh.tok){ gSay('Enter repo and token',true); return; }
+  try{ gSay('Connecting…'); const cur=await gApi('GET'); gh.on=true; gSave();
+    if(cur && confirm('A backup already exists in the repo.\n\nOK = restore it onto this phone\nCancel = replace it with this phone\'s data')) await gRestore(); else await gUpload(); }
+  catch(e){ gh.on=false; gSave(); gSay('Failed: '+e.message,true); } };
+$('#ghSync').onclick=async()=>{ gh.repo=$('#ghrepo').value.trim(); gh.tok=$('#ghtok').value.trim(); try{ gSay('Backing up…'); await gUpload(); gh.on=true; gSave(); }catch(e){ gSay('Failed: '+e.message,true); } };
+$('#ghRest').onclick=async()=>{ gh.repo=$('#ghrepo').value.trim(); gh.tok=$('#ghtok').value.trim(); if(!confirm('Replace data on this phone with the GitHub backup?')) return; try{ gSay('Restoring…'); await gRestore(); }catch(e){ gSay('Failed: '+e.message,true); } };
+$('#ghOff').onclick=()=>{ gh.on=false; gh.tok=''; gSave(); $('#ghtok').value=''; gSay('Disconnected — token removed from this phone'); };
 
 /* ---------- pull down to refresh ---------- */
 (function(){
