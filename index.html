@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESPP Stock Calculator v1.11</title>
+<title>ESPP Stock Calculator v1.14</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --mut:#667085; --line:#e3e6ea;
@@ -24,6 +24,9 @@ header small{color:#b8bec9}
 .rates .src.ok{color:var(--pos)} .rates .src.bad{color:var(--neg)}
 input[type=text]{font:inherit;padding:7px 8px;border:1px solid #c9ced6;border-radius:6px;width:100%;background:#fff}
 input[type=text]:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button.eb{border:none;background:none;padding:2px 6px;font-size:15px;color:#555;cursor:pointer;border-radius:6px}
+button.eb:hover{background:rgba(0,0,0,.08)}
+select{font:inherit;padding:7px 8px;border:1px solid #c9ced6;border-radius:6px;width:100%;background:#fff}
 button{font:inherit;padding:8px 12px;border-radius:7px;border:1px solid #c9ced6;background:#fff;cursor:pointer}
 button:hover{background:#f0f2f5}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -164,20 +167,22 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
     </div>
 
     <div id="sav" style="display:none">
-      <div class="legend"><span><i class="sw y"></i> Yellow — type your quantity (sums allowed, e.g. 970+1000-1400)</span><span>Grey cells are calculated. ESPP comes from the Stock Calculation Summary.</span></div>
+      <div class="legend"><span><i class="sw y"></i> Yellow — type your quantity (tap ✎ to edit the equation, e.g. 970+1000-1400)</span><span>Grey cells are calculated. ESPP comes from the Stock Calculation Summary.</span></div>
       <div class="rates" style="margin-bottom:12px">
         <div><label>USD (linked to top rate)</label><input type="text" id="svUsd" disabled></div>
         <div><label>Euro rate (EGP)</label><input type="text" inputmode="decimal" data-r="eur"></div>
         <div><label>SAR rate (EGP)</label><input type="text" inputmode="decimal" data-r="sar"></div>
         <div><label>AED rate (EGP)</label><input type="text" inputmode="decimal" data-r="aed"></div>
         <div><label>Gold coin rate (EGP)</label><input type="text" inputmode="decimal" data-r="gold"></div>
+        <div><label>Gold price basis</label><select id="svBasis"><option value="shop">BTC shop 8gm coin (what you pay)</option><option value="sell">BTC gold pound — sells</option><option value="buy">BTC gold pound — buys (what you get)</option></select></div>
       </div>
+      <div class="src" id="svRateSrc" style="margin:-4px 0 10px"></div>
       <div class="scroll"><table class="s" id="svT" style="min-width:560px"></table></div>
       <div class="two" style="margin-top:14px">
         <div class="scroll"><table class="s" id="svG"></table></div>
         <div class="panel" style="margin:0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center"><div id="svPie"></div><div id="svLeg"></div></div>
       </div>
-      <div class="note">Quantities start from your workbook values; edit them any time (saved in this browser). Euro / SAR / AED rates are fetched as market mid-rates; overwrite them with your bank rate if you prefer.</div>
+      <div class="note">Quantities start from your workbook values; edit them any time (saved in this browser). Euro / SAR / AED are market mid-rates; the gold coin rate is the BTC (Bullion Trading Center) 8gm coin price. Overwrite any rate by hand if you prefer.</div>
     </div>
   </div>
   <div class="modal" id="modal"><div class="mbox">
@@ -201,8 +206,11 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:10px 0 24px}
 </div>
 
 <script>
-const VERSION = '1.11', VERSION_DATE = '9 Dec 2026';
-const CHANGELOG = ['1.11 – ESPP deduction shown as a total (no plus sign) in the table and in uploads',
+const VERSION = '1.14', VERSION_DATE = '9 Dec 2026';
+const CHANGELOG = ['1.14 – Savings quantities show the final value; ✎ opens the equation to edit',
+  '1.13 – Gold coin rate from the BTC shop 8gm [21K] coin, with homepage buy/sell as alternatives',
+  '1.12 – Gold coin rate fetched live from BTC (Bullion Trading Center gold pound); all savings rates live',
+  '1.11 – ESPP deduction shown as a total (no plus sign) in the table and in uploads',
   '1.10 – Savings pre-filled with current workbook quantities',
   '1.9 – Savings tab: table by item, totals, and pie by saving type',
   '1.8 – Number of stocks and FMV combined in one card',
@@ -421,8 +429,12 @@ async function refreshRates(){
   const btn = $('#refresh'); btn.disabled = true; btn.textContent = 'Fetching…';
   $('#fmvSrc').className='src'; $('#fxSrc').className='src';
   $('#fmvSrc').textContent='Fetching…'; $('#fxSrc').textContent='Fetching…';
-  const [f, x, cr] = await Promise.all([fetchFMV(), fetchFX(), fetchCross()]);
-  if (cr){ svInit(); ['eur','sar','aed'].forEach(k=>st.sv.r[k]=cr[k].toFixed(2)); }
+  const [f, x, cr, gd] = await Promise.all([fetchFMV(), fetchFX(), fetchCross(), fetchGold()]);
+  svInit();
+  if (cr){ ['eur','sar','aed'].forEach(k=>st.sv.r[k]=cr[k].toFixed(2)); st.sv.crSrc='Euro / SAR / AED: market mid-rate · '+stamp(); st.sv.crOk=true; }
+  else { st.sv.crSrc='Euro / SAR / AED: auto-fetch failed — using last values'; st.sv.crOk=false; }
+  if (gd){ if(gd.sell){ st.sv.gs=gd.sell; st.sv.gb=gd.buy; } if(gd.shop) st.sv.gp=gd.shop; st.sv.gvia=[gd.sname||gd.hname].filter(Boolean)[0]; st.sv.gstamp=stamp(); st.sv.gman=false; st.sv.gOk=true; applyGold(); st.sv.gsrc=goldSrcText(); }
+  else { st.sv.gOk=false; st.sv.gsrc=goldSrcText(); }
   if (f){ st.fmv = f.v.toFixed(2); st.fmvSrc = `${f.name} · ${stamp()}`; $('#fmvSrc').className='src ok'; }
   else { st.fmvSrc = 'Auto-fetch failed — using last value, type it manually if needed'; $('#fmvSrc').className='src bad'; }
   if (x){
@@ -601,14 +613,17 @@ const SV_GROUPS=['Foreign Currency','Gold','ESPP (USD)','Equity stocks (USD)','R
 const SV_COL=['#0f62fe','#e0a800','#1b7f3b','#8a3ffc','#d12771'];
 function svInit(){ st.sv=st.sv||{}; st.sv.r=Object.assign({eur:'59.63',sar:'14.52',aed:'14.88',gold:'47400'},st.sv.r||{}); st.sv.q=st.sv.q||{}; Object.keys(SV_SEED).forEach(k=>{ if(!(k in st.sv.q)) st.sv.q[k]=SV_SEED[k]; }); st.sv.n=st.sv.n||{}; }
 function svRate(cur){ const r=st.sv.r; return cur==='USD'?z(num(st.fx)):cur==='EUR'?z(num(r.eur)):cur==='SAR'?z(num(r.sar)):cur==='AED'?z(num(r.aed)):cur==='GOLD'?z(num(r.gold)):1; }
+function renderRateSrc(){ const rs=$('#svRateSrc'); rs.innerHTML=[[st.sv.crSrc,st.sv.crOk],[st.sv.gsrc,st.sv.gOk]].filter(a=>a[0]).map(a=>'<div style="color:'+(a[1]===false?'var(--neg)':'var(--pos)')+'">'+esc(a[0])+'</div>').join(''); }
 function renderSavTable(){
   svInit();
   $('#svT').innerHTML='<thead><tr><th>Item</th><th style="text-align:right">Quantity</th><th style="text-align:right">Rate to EGP</th><th style="text-align:right">EGP</th><th>Saving type</th></tr></thead><tbody>'+
   SV_ITEMS.map(it=>`<tr><td><input type="text" data-n="${it.k}" value="${esc(st.sv.n[it.k]||it.n)}" style="min-width:130px;text-align:left"></td>`+
-   (it.auto?`<td class="n" id="q_${it.k}"></td>`:`<td class="n"><input type="text" inputmode="decimal" data-q="${it.k}" value="${esc(st.sv.q[it.k]||'')}" style="text-align:right;background:var(--yellow);border-color:var(--yellow-b)"></td>`)+
+   (it.auto?`<td class="n" id="q_${it.k}"></td>`:`<td class="n" style="background:var(--yellow);white-space:nowrap"><span class="qv" id="qv_${it.k}"></span> <button type="button" class="eb" data-edit="${it.k}" title="Edit equation">✎</button><input type="text" inputmode="decimal" data-q="${it.k}" value="${esc(st.sv.q[it.k]||'')}" style="display:none;text-align:right;background:#fff;border-color:var(--yellow-b);min-width:150px"></td>`)+
    `<td class="n" id="r_${it.k}"></td><td class="n" id="e_${it.k}"></td><td class="f" style="font-family:inherit">${it.g}</td></tr>`).join('')+
   '<tr class="bl"><td colspan="3"><b>Total EGP</b></td><td class="n" id="svTotE"></td><td></td></tr><tr class="bl"><td colspan="3"><b>Total USD</b></td><td class="n" id="svTotU"></td><td></td></tr></tbody>';
   document.querySelectorAll('#sav [data-r]').forEach(el=>el.value=st.sv.r[el.dataset.r]);
+  $('#svBasis').value=st.sv.basis||'shop';
+  renderRateSrc();
   updateSavings();
 }
 function updateSavings(){
@@ -618,6 +633,7 @@ function updateSavings(){
   SV_ITEMS.forEach(it=>{
     const q = it.auto ? S.netUSD : z(num(st.sv.q[it.k])); const r=svRate(it.cur); const e=q*r;
     if(it.auto) $('#q_'+it.k).textContent=fmt(q);
+    else { const sp=$('#qv_'+it.k); if(sp) sp.textContent=q.toLocaleString('en-US',{maximumFractionDigits:4}); }
     $('#r_'+it.k).textContent=fmt(r,2); $('#e_'+it.k).textContent=fmt(e); grp[it.g]+=e; total+=e;
   });
   $('#svTotE').textContent=fmt(total); $('#svTotU').textContent=fmt(svRate('USD')?total/svRate('USD'):0);
@@ -637,9 +653,16 @@ function updateSavings(){
   $('#svPie').innerHTML=`<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Savings by type">${paths}</svg>`;
   $('#svLeg').innerHTML=SV_GROUPS.map((g,i)=>vals[i]>0?`<div style="margin:4px 0"><i class="sw" style="background:${SV_COL[i]}"></i> ${g}<br><small style="color:var(--mut)">${fmt(grp[g])} EGP</small></div>`:'').join('');
 }
+function closeQ(inp){ const k=inp.dataset.q, sp=$('#qv_'+k), bt=document.querySelector('[data-edit="'+k+'"]'); inp.style.display='none'; sp.style.display=''; bt.style.display=''; updateSavings(); }
+$('#sav').addEventListener('click',e=>{
+  const b=e.target.closest('[data-edit]'); if(!b) return; const k=b.dataset.edit, inp=document.querySelector('input[data-q="'+k+'"]');
+  $('#qv_'+k).style.display='none'; b.style.display='none'; inp.style.display=''; inp.focus(); inp.select();
+});
+$('#sav').addEventListener('focusout',e=>{ if(e.target.dataset&&e.target.dataset.q) closeQ(e.target); });
+$('#sav').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.q) e.target.blur(); });
 $('#sav').addEventListener('input',e=>{
   const el=e.target; svInit();
-  if(el.dataset.q) st.sv.q[el.dataset.q]=el.value; else if(el.dataset.r) st.sv.r[el.dataset.r]=el.value; else if(el.dataset.n) st.sv.n[el.dataset.n]=el.value; else return;
+  if(el.dataset.q) st.sv.q[el.dataset.q]=el.value; else if(el.dataset.r){ st.sv.r[el.dataset.r]=el.value; if(el.dataset.r==='gold'){ st.sv.gman=true; st.sv.gOk=true; st.sv.gsrc='Gold: manual'; renderRateSrc(); } } else if(el.dataset.n) st.sv.n[el.dataset.n]=el.value; else return;
   save(); updateSavings();
 });
 async function fetchCross(){
@@ -649,6 +672,30 @@ async function fetchCross(){
   return null;
 }
 
+
+async function fetchGold(){
+  const enc=encodeURIComponent, num0=s=>parseFloat(String(s).replace(/,/g,''));
+  const proxify=u=>[[u,u],['jina','https://r.jina.ai/'+u],['allorigins','https://api.allorigins.win/raw?url='+enc(u)],['codetabs','https://api.codetabs.com/v1/proxy?quest='+enc(u)],['corsproxy','https://corsproxy.io/?url='+enc(u)]];
+  const first=async(list,parse)=>{ for(const [name,url] of list){ try{ const r=parse(await getText(url,12000)); if(r) return {name:name===url?'direct':name,...r}; }catch(e){} } return null; };
+  const num=/(\d{2,3},\d{3}(?:\.\d+)?)/.source;
+  // homepage: gold pound sells / buys
+  const hp=first(proxify('https://bulliontradingcenter.com/'),txt=>{
+    const m=txt.match(new RegExp('Gold\\s*Pound[\\s\\S]{0,400}?'+num+'[\\s\\S]{0,200}?'+num,'i')); if(!m) return null;
+    const sell=num0(m[1]), buy=num0(m[2]); return (sell>10000&&sell<500000&&buy>10000&&buy<500000)?{sell,buy}:null; });
+  // shop: "Coins - 8gm [21K]" price
+  const reShop=new RegExp('Coins?\\s*-?\\s*8\\s*gm\\s*\\[?\\s*21K\\]?[\\s\\S]{0,800}?'+num,'i');
+  const shop=first([...proxify('https://eg-backend.bulliontradingcenter.com/shop/category/gold-pounds-92'),['jina (shop)','https://r.jina.ai/https://shop.bulliontradingcenter.com/products/gold/coins']],txt=>{
+    const m=txt.match(reShop); if(!m) return null; const v=num0(m[1]); return (v>10000&&v<500000)?{shop:v}:null; });
+  const [h,s]=await Promise.all([hp,shop]);
+  const out={};
+  if(h){ out.sell=h.sell; out.buy=h.buy; out.hname=h.name; }
+  if(s && (!h || Math.abs(s.shop/h.sell-1)<0.1)){ out.shop=s.shop; out.sname=s.name; }   // sanity check against the homepage price
+  return (out.sell||out.shop)?out:null;
+}
+const GBASIS={shop:'BTC shop 8gm coin [21K]',sell:'BTC homepage gold pound — sells',buy:'BTC homepage gold pound — buys'};
+function applyGold(){ svInit(); const b=st.sv.basis||'shop'; const v=b==='sell'?st.sv.gs:b==='buy'?st.sv.gb:(st.sv.gp||st.sv.gs); if(v) st.sv.r.gold=String(v); }
+function goldSrcText(){ if(st.sv.gOk===false) return 'Gold: auto-fetch failed — using last value'; if(st.sv.gman) return 'Gold: manual'; const bs=st.sv.basis||'shop'; return 'Gold: '+((bs==='shop'&&!st.sv.gp)?'BTC homepage gold pound — sells (shop 8gm price not found)':GBASIS[bs])+(st.sv.gvia?' · via '+st.sv.gvia:'')+(st.sv.gstamp?' · '+st.sv.gstamp:''); }
+$('#svBasis').addEventListener('change',e=>{ svInit(); st.sv.basis=e.target.value; st.sv.gman=false; applyGold(); st.sv.gsrc=goldSrcText(); save(); renderSavTable(); });
 /* ---------- pull down to refresh ---------- */
 (function(){
   const ind=document.createElement('div'); ind.id='ptr'; document.body.appendChild(ind);
